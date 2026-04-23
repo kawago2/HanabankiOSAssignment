@@ -1,0 +1,66 @@
+# =========================
+# Xcode
+# =========================
+DerivedData/
+build/
+*.xcuserstate
+*.xcuserdata/
+*.xcscmblueprint
+
+# Workspace
+*.xcworkspace/xcuserdata/
+
+# Scheme
+*.xcscheme
+
+# Archives
+*.xcarchive
+
+# Swift Package Manager
+.swiftpm/
+Package.resolved
+
+# CocoaPods
+Pods/
+Podfile.lock
+
+# Carthage (jika pernah pakai)
+Carthage/Build/
+
+# Fastlane (jika dipakai)
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+
+# =========================
+# OS
+# =========================
+.DS_Store
+*.swp
+*.lock
+
+# =========================
+# Logs
+# =========================
+*.log
+
+# =========================
+# Secrets (IMPORTANT)
+# =========================
+.env
+*.xcconfig
+GoogleService-Info.plist
+
+# =========================
+# IDE
+# =========================
+.idea/
+*.iml
+.vscode/
+
+# =========================
+# Playground
+# =========================
+timeline.xctimeline
+playground.xcworkspace
