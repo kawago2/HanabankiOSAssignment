@@ -188,7 +188,7 @@ final class PokemonAPIService: PokemonServiceType {
                 self.logResponse(data: data, response: httpResponse, duration: duration)
                 completion(.success(detail))
             } catch {
-                print("❌ DECODING ERROR:", error)
+                print("DECODING ERROR:", error)
                 completion(.failure(.decoding))
             }
         }.resume()
@@ -227,7 +227,7 @@ final class PokemonAPIService: PokemonServiceType {
            let prettyString = String(data: prettyData, encoding: .utf8) {
             
             logger.debug("""
-            ✅ RESPONSE:
+            RESPONSE:
             status: \(status)
             duration: \(duration, format: .fixed(precision: 3))s
             body:

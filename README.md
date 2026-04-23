@@ -1,41 +1,84 @@
-# HanabankiOSAssignment
+# Hanabank iOS Assignment (UIKit)
 
-A simple UIKit app that searches Pokémon TCG cards from the public Pokémon TCG API and displays results in a paginated collection view.
+A simple iOS application built using Swift 5 and UIKit that displays a list of Pokémon cards with search, sorting, pagination, and detailed view support.
 
-## Setup
+This project uses a free public API:
+https://api.tcgdex.net/v2/en/cards
 
-1. Install CocoaPods if needed.
-2. Run `pod install` from the repository root.
-3. Open `HanabankiOSAssignment.xcworkspace`.
-4. Build and run the app on a simulator or device.
+---
 
-## API
+## Features
 
-This app uses the TCGdex API:
+### Core Features
+- Pokémon card list (grid layout)
+- Pokémon detail screen with full information
+- Infinite scroll (pagination, loads 8 items per page)
+- Search Pokémon by name
+- Sorting data by Ascending / Descending sort
 
-- Base endpoint: `https://api.tcgdex.net/v2/en/cards`
-- Pagination: `pagination:page` and `pagination:itemsPerPage`
-- Search query params: `name`, `types`, `evolveFrom`
+### 🔍 Search & Filter
+- Real-time search with debounce
+- Supports partial query matching
+- Query-based filtering handled via API parameters
 
-Supported search fields:
+## 🧱 Architecture
+- MVVM (Model - View - ViewModel)
+- Protocol-oriented networking layer
+- Clean separation between UI and business logic
 
-- Name
-- Types
-- evolvesFrom
+---
 
-The app loads 8 cards per request and automatically fetches the next page when the user reaches the end of the list.
+## 🛠 Tech Stack
+- Swift 5
+- UIKit (Programmatic UI)
+- SnapKit (Auto Layout)
+- URLSession (Networking)
+- Combine (debounce handling)
 
-## Architecture
+---
 
-The code follows a lightweight MVVM structure:
+## 📦 Dependency Manager
+This project supports CocoaPods (if needed for future scaling).
 
-- `ViewController` owns the UIKit screens and user interaction.
-- `PokemonListViewModel` handles paging, search state, and error state.
-- `PokemonAPIService` performs networking with `URLSession`.
-- `PokemonCard` and related DTOs model the API response.
+No heavy third-party dependencies were required for core features.
 
-## Notes
+---
 
-- SnapKit is used for layout.
-- Detail screens are pushed through `UINavigationController`.
-- Network errors, empty results, and offline states are surfaced in the UI.
+## 🚀 Pagination Logic
+- Each request loads 8 cards
+- When user scrolls to bottom, next page is automatically fetched
+
+---
+
+## 🧠 Notes
+- The API used differs from the original requirement but still fully supports:
+  - card listing
+  - search filtering
+  - detailed card information
+- UI and architecture are designed to be scalable and production-ready
+
+---
+
+## 📂 Project Structure
+- ViewControllers
+- ViewModels
+- Networking Layer
+- Models (DTO + Domain)
+- Extensions / Utilities
+
+---
+
+## Highlight
+- Fully programmatic UIKit UI (no storyboard)
+- Clean MVVM separation
+- Smooth pagination experience
+- Lightweight and fast loading UI
+
+---
+
+## Submission
+This project is submitted as part of an iOS technical assignment.
+
+---
+
+Some features may be simplified intentionally to maintain clarity of code structure.
