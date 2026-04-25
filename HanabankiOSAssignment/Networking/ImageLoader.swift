@@ -7,11 +7,23 @@
 
 import UIKit
 
-final class ImageLoader {
-    static let shared = ImageLoader()
+protocol ImageLoading {
+    @discardableResult
+    func loadImage(from url: URL, completion: @escaping (UIImage?) -> Void) -> Cancellable?
+}
+
+final class ImageLoader: ImageLoading {
+    private let session: URLSession
 
     private let cache = NSCache<NSURL, UIImage>()
 
+    init(session: URLSession) {
+        self.session = session
+        self.cache.countLimit = 60 
+        self.cache.totalCostLimit = 1024 * 1024 * 40
+    }
+
+    @discardableResult
     func loadImage(from url: URL, completion: @escaping (UIImage?) -> Void) -> Cancellable? {
         if let cachedImage = cache.object(forKey: url as NSURL) {
             DispatchQueue.main.async {
@@ -20,12 +32,18 @@ final class ImageLoader {
             return nil
         }
 
-        let task = URLSession.shared.dataTask(with: url) { [weak self] data, _, error in
+        let task = session.dataTask(with: url) { [weak self] data, _, error in
+            if let error = error as? URLError, error.code == .cancelled {
+                return
+            }
+            
             let image: UIImage?
             if error != nil {
                 image = nil
-            } else if let data, let decodedImage = UIImage(data: data) {
-                self?.cache.setObject(decodedImage, forKey: url as NSURL)
+            } else if let data = data, let decodedImage = UIImage(data: data) {
+                let bytesPerPixel = 4
+                let cost = Int(decodedImage.size.width * decodedImage.size.height) * bytesPerPixel
+                self?.cache.setObject(decodedImage, forKey: url as NSURL, cost: cost)
                 image = decodedImage
             } else {
                 image = nil

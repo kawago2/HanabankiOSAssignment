@@ -9,23 +9,18 @@ import UIKit
 import SnapKit
 
 final class PokemonDetailViewController: UIViewController {
-    private let service: PokemonServiceType
-    private var card: PokemonCard
-    private var detail: PokemonDetail?
+    private let viewModel: PokemonDetailViewModelType
     private let scrollView = UIScrollView()
     private let contentView = UIView()
     private let stackView = UIStackView()
-    private var skeletonViews: [UIView] = []
     private let imageView = UIImageView()
+    private let imageLoadingIndicator = UIActivityIndicatorView(style: .large)
     private let nameLabel = UILabel()
     private let subtitleLabel = UILabel()
     private let detailsStackView = UIStackView()
 
-    private var imageTask: Cancellable?
-
-    init(card: PokemonCard, service: PokemonServiceType = PokemonAPIService()) {
-        self.card = card
-        self.service = service
+    init(viewModel: PokemonDetailViewModelType) {
+        self.viewModel = viewModel
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -33,20 +28,15 @@ final class PokemonDetailViewController: UIViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
-    deinit {
-        imageTask?.cancel()
-    }
-
     override func viewDidLoad() {
         super.viewDidLoad()
         configureNavigationBar()
         setupView()
-        populate()
-        fetchCardDetail()
+        bindViewModel()
+        viewModel.loadData()
     }
 
     private func configureNavigationBar() {
-        title = card.name
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -86,6 +76,16 @@ final class PokemonDetailViewController: UIViewController {
         imageView.layer.cornerRadius = 20
         imageView.clipsToBounds = true
 
+        imageView.addSubview(imageLoadingIndicator)
+        
+        imageLoadingIndicator.hidesWhenStopped = true
+        imageLoadingIndicator.color = .systemGray
+        imageLoadingIndicator.startAnimating()
+        
+        imageLoadingIndicator.snp.makeConstraints { make in
+            make.center.equalToSuperview()
+        }
+
         nameLabel.font = .systemFont(ofSize: 26, weight: .bold)
         nameLabel.numberOfLines = 0
 
@@ -109,72 +109,48 @@ final class PokemonDetailViewController: UIViewController {
         stackView.addArrangedSubview(detailsStackView)
     }
 
-    private func populate() {
-        clearDetailRows()
-
-        nameLabel.text = detail?.name ?? card.name
-        subtitleLabel.text = detail?.category ?? ""
-
-        loadImage()
-
-        guard let detail = detail else { return }
-
-        let rows: [(String, String?)] = [
-            ("Types", detail.types.joined(separator: ", ")),
-            ("Evolves From", detail.evolveFrom),
-            ("HP", "\(detail.hp)"),
-            ("Weaknesses", detail.weaknesses.map { "\($0.type) \($0.value)" }.joined(separator: ", ")),
-            ("Attacks", detail.attacks.map { "\($0.name) (\($0.damage))" }.joined(separator: "\n")),
-            ("Rarity", detail.rarity),
-            ("Artist", detail.illustrator)
-        ]
-
-        rows.compactMap { title, value in
-            guard let value, !value.isEmpty else { return nil }
-            return DetailRowView(title: title, value: value)
-        }
-        .forEach { detailsStackView.addArrangedSubview($0) }
-
-        if !detail.description.isEmpty {
-            detailsStackView.addArrangedSubview(
-                DetailRowView(title: "Description", value: detail.description)
-            )
-        }
-    }
-
-    private func loadImage() {
-        imageTask?.cancel()
-
-        let urlString = (detail?.imageURL ?? card.imageURL) + "/high.webp"
-
-        guard let url = URL(string: urlString) else {
-            imageView.image = UIImage(systemName: "photo")
-            return
+    private func bindViewModel() {
+        viewModel.onStateChange = { [weak self] state in
+            self?.render(state)
         }
 
-        imageTask = ImageLoader.shared.loadImage(from: url) { [weak self] image in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.imageView.image = image ?? UIImage(systemName: "photo")
-            }
-        }
-    }
-
-    private func fetchCardDetail() {
-        service.fetchCardDetail(id: card.id) { [weak self] result in
+        viewModel.onImageLoaded = { [weak self] image in
+            self?.imageLoadingIndicator.stopAnimating()
+            
             guard let self = self else { return }
-
-            DispatchQueue.main.async {
-                switch result {
-                case .success(let detail):
-                    self.detail = detail
-                    self.title = detail.name
-                    self.populate()
-
-                case .failure:
-                    break
+            let hasOriginalImage = self.imageView.image != nil
+            self.imageView.image = image ?? UIImage(systemName: "photo")
+            
+            if !hasOriginalImage {
+                self.imageView.alpha = 0
+                UIView.animate(withDuration: 0.3) {
+                    self.imageView.alpha = 1
                 }
             }
+        }
+    }
+
+    private func render(_ state: PokemonDetailState) {
+        title = state.name
+        nameLabel.text = state.name
+        subtitleLabel.text = state.subtitle
+
+        clearDetailRows()
+
+        state.detailRows.forEach { row in
+            let detailRow = DetailRowView(title: row.title, value: row.value)
+            detailsStackView.addArrangedSubview(detailRow)
+        }
+
+        if let desc = state.description {
+            let detailRow = DetailRowView(title: "Description", value: desc)
+            detailsStackView.addArrangedSubview(detailRow)
+        }
+
+        if let errorMessage = state.errorMessage {
+            let alert = UIAlertController(title: "Error", message: errorMessage, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
         }
     }
 

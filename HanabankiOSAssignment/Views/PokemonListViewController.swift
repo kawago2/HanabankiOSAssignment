@@ -10,23 +10,26 @@ import SnapKit
 import Combine
 
 final class PokemonListViewController: UIViewController {
-    private let viewModel: PokemonListViewModel
+    private let viewModel: PokemonListViewModelType
+    private let imageLoader: ImageLoading
 
     private let searchBar = UISearchBar(frame: .zero)
-    private let sortControl = UISegmentedControl(items: ["ASC", "DESC"])
     private let collectionView: UICollectionView
     private let statusView = StatusView()
     private let loadingIndicator = UIActivityIndicatorView(style: .large)
     private let pagingIndicator = UIActivityIndicatorView(style: .medium)
     private let headerStackView = UIStackView()
 
-    private var searchWorkItem: DispatchWorkItem?
     private var displayedCardCount = 0
     private var cancellables = Set<AnyCancellable>()
     private let searchTextSubject = PassthroughSubject<String, Never>()
 
-    init(viewModel: PokemonListViewModel = PokemonListViewModel()) {
+    init(
+        viewModel: PokemonListViewModelType,
+        imageLoader: ImageLoading
+    ) {
         self.viewModel = viewModel
+        self.imageLoader = imageLoader
 
         let layout = UICollectionViewFlowLayout()
         layout.minimumLineSpacing = 16
@@ -49,11 +52,44 @@ final class PokemonListViewController: UIViewController {
         bindViewModel()
         viewModel.loadInitialCards()
     }
+    
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        view.endEditing(true)
+    }
 
     private func configureNavigationBar() {
         title = "Pokédex"
         navigationController?.navigationBar.prefersLargeTitles = true
         navigationItem.largeTitleDisplayMode = .always
+        
+        let filterImage = UIImage(systemName: "line.3.horizontal.decrease.circle")
+        let filterButton = UIBarButtonItem(image: filterImage, style: .plain, target: self, action: #selector(didTapFilter))
+        
+        let sortImage = UIImage(systemName: "arrow.up.arrow.down.circle")
+        
+        let noneAction = UIAction(title: "Default Off", image: UIImage(systemName: "minus.circle")) { [weak self] _ in
+            self?.viewModel.updateSortOrder(nil)
+        }
+        let ascAction = UIAction(title: "A-Z", image: UIImage(systemName: "arrow.down")) { [weak self] _ in
+            self?.viewModel.updateSortOrder(.asc)
+        }
+        let descAction = UIAction(title: "Z-A", image: UIImage(systemName: "arrow.up")) { [weak self] _ in
+            self?.viewModel.updateSortOrder(.desc)
+        }
+        
+        let sortMenu = UIMenu(title: "Sort Order", children: [noneAction, ascAction, descAction])
+        let sortButton = UIBarButtonItem(image: sortImage, menu: sortMenu)
+        
+        navigationItem.rightBarButtonItems = [filterButton, sortButton]
+    }
+    
+    @objc private func didTapFilter() {
+        let filterVC = FilterViewController(currentFilter: viewModel.currentFilter) { [weak self] newFilter in
+            self?.viewModel.applyFilter(newFilter)
+        }
+        filterVC.modalPresentationStyle = .formSheet
+        present(filterVC, animated: true)
     }
 
     private func setupView() {
@@ -71,17 +107,14 @@ final class PokemonListViewController: UIViewController {
         searchBar.autocorrectionType = .no
         searchBar.returnKeyType = .search
 
-        sortControl.selectedSegmentIndex = 0
-        sortControl.addTarget(self, action: #selector(sortOrderChanged), for: .valueChanged)
-
         headerStackView.addArrangedSubview(searchBar)
-        headerStackView.addArrangedSubview(sortControl)
         view.addSubview(headerStackView)
 
         collectionView.backgroundColor = .clear
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.alwaysBounceVertical = true
+        collectionView.keyboardDismissMode = .onDrag
         collectionView.register(PokemonCardCell.self, forCellWithReuseIdentifier: PokemonCardCell.reuseIdentifier)
         view.addSubview(collectionView)
 
@@ -127,6 +160,11 @@ final class PokemonListViewController: UIViewController {
         viewModel.onError = { [weak self] message in
             self?.presentError(message)
         }
+
+        viewModel.navigateToDetail = { [weak self] detailViewModel in
+            let detailViewController = PokemonDetailViewController(viewModel: detailViewModel)
+            self?.navigationController?.pushViewController(detailViewController, animated: true)
+        }
     }
     
     private func setupSearchBinding() {
@@ -142,7 +180,7 @@ final class PokemonListViewController: UIViewController {
             .store(in: &cancellables)
     }
 
-    private func render(_ state: PokemonListViewModel.State) {
+    private func render(_ state: PokemonListState) {
         if state.isInitialLoading {
             loadingIndicator.startAnimating()
         } else {
@@ -198,11 +236,6 @@ final class PokemonListViewController: UIViewController {
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         present(alert, animated: true)
     }
-
-    @objc private func sortOrderChanged() {
-        let order: PokemonSortOrder = sortControl.selectedSegmentIndex == 1 ? .desc : .asc
-        viewModel.updateSortOrder(order)
-    }
 }
 
 extension PokemonListViewController: UISearchBarDelegate {
@@ -226,15 +259,13 @@ extension PokemonListViewController: UICollectionViewDataSource, UICollectionVie
             return UICollectionViewCell()
         }
 
-        cell.configure(with: viewModel.card(at: indexPath.item))
+        let item = viewModel.cardItem(at: indexPath.item)
+        cell.configure(with: item, imageLoader: imageLoader)
         return cell
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        let detailViewController = PokemonDetailViewController(
-            card: viewModel.card(at: indexPath.item),
-        )
-        navigationController?.pushViewController(detailViewController, animated: true)
+        viewModel.didSelectCard(at: indexPath.item)
     }
 
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {

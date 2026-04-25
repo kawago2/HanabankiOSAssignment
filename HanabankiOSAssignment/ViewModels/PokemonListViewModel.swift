@@ -6,35 +6,58 @@
 //
 
 import Foundation
-import Combine
 
-final class PokemonListViewModel {
-    struct State {
-        let cards: [PokemonCard]
-        let isInitialLoading: Bool
-        let isLoadingMore: Bool
-        let canLoadMore: Bool
-        let emptyMessage: String?
-        let errorMessage: String?
-    }
+struct PokemonListState {
+    let cards: [PokemonCard]
+    let isInitialLoading: Bool
+    let isLoadingMore: Bool
+    let canLoadMore: Bool
+    let emptyMessage: String?
+    let errorMessage: String?
+}
 
-    var onStateChange: ((State) -> Void)?
+protocol PokemonListViewModelType: AnyObject {
+    var onStateChange: ((PokemonListState) -> Void)? { get set }
+    var onError: ((String) -> Void)? { get set }
+    var navigateToDetail: ((PokemonDetailViewModelType) -> Void)? { get set }
+    
+    var cardCount: Int { get }
+    var currentFilter: PokemonFilter { get }
+    func cardItem(at index: Int) -> PokemonCardItemViewData
+    func didSelectCard(at index: Int)
+    
+    func loadInitialCards()
+    func updateQuery(_ query: String)
+    func applyFilter(_ filter: PokemonFilter)
+    func updateSortOrder(_ order: PokemonSortOrder?)
+    func loadNextPageIfNeeded()
+    func retry()
+}
+
+final class PokemonListViewModel: PokemonListViewModelType {
+
+    var onStateChange: ((PokemonListState) -> Void)?
     var onError: ((String) -> Void)?
+    var navigateToDetail: ((PokemonDetailViewModelType) -> Void)?
 
     private let service: PokemonServiceType
+    private let imageLoader: ImageLoading
+    private let imageURLBuilder: CardImageURLBuilding
     private let pageSize = 8
 
     private var cards: [PokemonCard] = []
-    private var searchText = ""
-    private var sortOrder: PokemonSortOrder = .asc
+    private var filter = PokemonFilter()
+    private var sortOrder: PokemonSortOrder? = nil
     private var page = 1
     private var totalCount = 0
     private var isInitialLoading = false
     private var isLoadingMore = false
     private var currentRequestID = UUID()
 
-    init(service: PokemonServiceType = PokemonAPIService()) {
+    init(service: PokemonServiceType, imageLoader: ImageLoading, imageURLBuilder: CardImageURLBuilding) {
         self.service = service
+        self.imageLoader = imageLoader
+        self.imageURLBuilder = imageURLBuilder
     }
 
     func loadInitialCards() {
@@ -44,20 +67,33 @@ final class PokemonListViewModel {
     func updateQuery(_ query: String) {
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        guard trimmedQuery != self.searchText else {
+        guard trimmedQuery != self.filter.name else {
             return
         }
 
-        self.searchText = trimmedQuery
+        self.filter.name = trimmedQuery
         load(reset: true)
     }
 
-    func updateSortOrder(_ order: PokemonSortOrder) {
-        guard order != sortOrder else {
+    func applyFilter(_ newFilter: PokemonFilter) {
+        guard newFilter != self.filter else {
+            return
+        }
+        
+        self.filter = newFilter
+        load(reset: true)
+    }
+
+    var currentFilter: PokemonFilter {
+        return filter
+    }
+
+    func updateSortOrder(_ order: PokemonSortOrder?) {
+        guard order != self.sortOrder else {
             return
         }
 
-        sortOrder = order
+        self.sortOrder = order
         load(reset: true)
     }
 
@@ -75,6 +111,23 @@ final class PokemonListViewModel {
 
     func card(at index: Int) -> PokemonCard {
         cards[index]
+    }
+
+    func cardItem(at index: Int) -> PokemonCardItemViewData {
+        let card = cards[index]
+        let lowImageURL = imageURLBuilder.makeURL(from: card.imageURL, quality: .low, format: .webp)
+        return PokemonCardItemViewData(id: card.id, name: card.name, imageURL: lowImageURL)
+    }
+
+    func didSelectCard(at index: Int) {
+        let selectedCard = card(at: index)
+        let detailViewModel = PokemonDetailViewModel(
+            card: selectedCard,
+            service: service,
+            imageLoader: imageLoader,
+            imageURLBuilder: imageURLBuilder
+        )
+        navigateToDetail?(detailViewModel)
     }
 
     var cardCount: Int {
@@ -138,7 +191,7 @@ final class PokemonListViewModel {
     }
 
     private func publishState(emptyMessage: String?, errorMessage: String?) {
-        let state = State(
+        let state = PokemonListState(
             cards: cards,
             isInitialLoading: isInitialLoading,
             isLoadingMore: isLoadingMore,
@@ -153,18 +206,14 @@ final class PokemonListViewModel {
     }
 
     private func makeQuery() -> String {
-        var queryParts: [String] = [
-            "sort:field=name",
-            "sort:order=\(sortOrder.rawValue)"
-        ]
+        var queryParts: [String] = []
 
-        if !searchText.isEmpty {
-            if searchText.contains("=") {
-                queryParts.append(searchText)
-            } else {
-                queryParts.append("name=\(searchText)")
-            }
+        if let sortOrder = sortOrder {
+            queryParts.append("sort:field=name")
+            queryParts.append("sort:order=\(sortOrder.rawValue)")
         }
+
+        queryParts.append(contentsOf: filter.toQueryItems())
 
         return queryParts.joined(separator: "&")
     }
@@ -173,4 +222,10 @@ final class PokemonListViewModel {
 enum PokemonSortOrder: String {
     case asc = "ASC"
     case desc = "DESC"
+}
+
+struct PokemonCardItemViewData {
+    let id: String
+    let name: String
+    let imageURL: URL?
 }

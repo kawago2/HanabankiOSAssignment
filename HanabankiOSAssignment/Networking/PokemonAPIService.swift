@@ -51,12 +51,12 @@ protocol PokemonServiceType {
 }
 
 final class PokemonAPIService: PokemonServiceType {
-    private let session: URLSession
+    private let client: HTTPClient
     private let baseURL = URL(string: "https://api.tcgdex.net/v2/en/cards")!
     private let logger = Logger(subsystem: "com.hanabank.assignment", category: "network")
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(client: HTTPClient) {
+        self.client = client
     }
 
     func fetchCards(
@@ -90,53 +90,41 @@ final class PokemonAPIService: PokemonServiceType {
         let startTime = Date()
         logger.info("API request started: \(request.url?.absoluteString ?? "-")")
 
-        session.dataTask(with: request) { data, response, error in
+        client.send(request) { result in
             let duration = Date().timeIntervalSince(startTime)
 
-            if let urlError = error as? URLError {
-                self.logger.error("API request failed (URLError): \(urlError.localizedDescription, privacy: .public), duration: \(duration, format: .fixed(precision: 3))s")
-                if urlError.code == .notConnectedToInternet || urlError.code == .networkConnectionLost {
-                    completion(.failure(.offline))
-                } else {
-                    completion(.failure(.transport(urlError)))
+            switch result {
+            case .failure(let error):
+                self.handleTransportError(error, duration: duration, prefix: "API request failed") { wrapped in
+                    completion(.failure(wrapped))
                 }
-                return
-            }
 
-            if let error {
-                self.logger.error("API request failed: \(error.localizedDescription, privacy: .public), duration: \(duration, format: .fixed(precision: 3))s")
-                completion(.failure(.transport(error)))
-                return
-            }
+            case .success(let payload):
+                let (data, httpResponse) = payload
 
-            guard let httpResponse = response as? HTTPURLResponse else {
-                self.logger.error("API request failed: invalid HTTP response, duration: \(duration, format: .fixed(precision: 3))s")
-                completion(.failure(.server("Unexpected response from the server.")))
-                return
-            }
-
-            guard (200...299).contains(httpResponse.statusCode), let data else {
-                self.logger.error("API request failed with status: \(httpResponse.statusCode), duration: \(duration, format: .fixed(precision: 3))s")
-                if let data, let apiError = try? JSONDecoder().decode(TCGdexAPIErrorResponse.self, from: data) {
-                    completion(.failure(.server(apiError.message ?? "The TCGdex API returned an error.")))
-                } else {
-                    completion(.failure(.server("The TCGdex API returned an error.")))
+                guard (200...299).contains(httpResponse.statusCode) else {
+                    self.logger.error("API request failed with status: \(httpResponse.statusCode), duration: \(duration, format: .fixed(precision: 3))s")
+                    if let apiError = try? JSONDecoder().decode(TCGdexAPIErrorResponse.self, from: data) {
+                        completion(.failure(.server(apiError.message ?? "The TCGdex API returned an error.")))
+                    } else {
+                        completion(.failure(.server("The TCGdex API returned an error.")))
+                    }
+                    return
                 }
-                return
-            }
 
-            do {
-                let dtos = try JSONDecoder().decode([ListPokemonDTO].self, from: data)
-                let cards = dtos.map { $0.toDomain() }
-                let estimatedTotalCount = cards.count == pageSize ? Int.max : (page - 1) * pageSize + cards.count
+                do {
+                    let dtos = try JSONDecoder().decode([ListPokemonDTO].self, from: data)
+                    let cards = dtos.map { $0.toDomain() }
+                    let estimatedTotalCount = cards.count == pageSize ? Int.max : (page - 1) * pageSize + cards.count
 
-                self.logResponse(data: data, response: httpResponse, duration: duration)
-                completion(.success(PokemonCardPage(cards: cards, totalCount: estimatedTotalCount)))
-            } catch {
-                self.logger.error("API decode failed: \(error.localizedDescription, privacy: .public), duration: \(duration, format: .fixed(precision: 3))s")
-                completion(.failure(.decoding))
+                    self.logResponse(data: data, response: httpResponse, duration: duration)
+                    completion(.success(PokemonCardPage(cards: cards, totalCount: estimatedTotalCount)))
+                } catch {
+                    self.logger.error("API decode failed: \(error.localizedDescription, privacy: .public), duration: \(duration, format: .fixed(precision: 3))s")
+                    completion(.failure(.decoding))
+                }
             }
-        }.resume()
+        }
     }
 
     func fetchCardDetail(
@@ -151,47 +139,36 @@ final class PokemonAPIService: PokemonServiceType {
         let startTime = Date()
         logger.info("API detail request started: \(request.url?.absoluteString ?? "-")")
 
-        session.dataTask(with: request) { data, response, error in
+        client.send(request) { result in
             let duration = Date().timeIntervalSince(startTime)
 
-            if let urlError = error as? URLError {
-                self.logger.error("API detail request failed (URLError): \(urlError.localizedDescription, privacy: .public), duration: \(duration, format: .fixed(precision: 3))s")
-                if urlError.code == .notConnectedToInternet || urlError.code == .networkConnectionLost {
-                    completion(.failure(.offline))
-                } else {
-                    completion(.failure(.transport(urlError)))
+            switch result {
+            case .failure(let error):
+                self.handleTransportError(error, duration: duration, prefix: "API detail request failed") { wrapped in
+                    completion(.failure(wrapped))
                 }
-                return
-            }
 
-            if let error {
-                self.logger.error("API detail request failed: \(error.localizedDescription, privacy: .public), duration: \(duration, format: .fixed(precision: 3))s")
-                completion(.failure(.transport(error)))
-                return
-            }
+            case .success(let payload):
+                let (data, httpResponse) = payload
 
-            guard let httpResponse = response as? HTTPURLResponse else {
-                completion(.failure(.server("Unexpected response from the server.")))
-                return
-            }
+                guard (200...299).contains(httpResponse.statusCode) else {
+                    completion(.failure(.server("The TCGdex API returned an error.")))
+                    return
+                }
 
-            guard (200...299).contains(httpResponse.statusCode), let data else {
-                completion(.failure(.server("The TCGdex API returned an error.")))
-                return
+                do {
+                    let decoder = JSONDecoder()
+                    decoder.dateDecodingStrategy = .iso8601
+                    let dto = try decoder.decode(PokemonDTO.self, from: data)
+                    let detail = dto.toDomain()
+                    self.logResponse(data: data, response: httpResponse, duration: duration)
+                    completion(.success(detail))
+                } catch {
+                    self.logger.error("API detail decode failed: \(error.localizedDescription, privacy: .public), duration: \(duration, format: .fixed(precision: 3))s")
+                    completion(.failure(.decoding))
+                }
             }
-
-            do {
-                let decoder = JSONDecoder()
-                decoder.dateDecodingStrategy = .iso8601
-                let dto = try decoder.decode(PokemonDTO.self, from: data)
-                let detail = dto.toDomain()
-                self.logResponse(data: data, response: httpResponse, duration: duration)
-                completion(.success(detail))
-            } catch {
-                print("DECODING ERROR:", error)
-                completion(.failure(.decoding))
-            }
-        }.resume()
+        }
     }
 
     private func additionalQueryItems(from query: String) -> [URLQueryItem] {
@@ -211,6 +188,26 @@ final class PokemonAPIService: PokemonServiceType {
             guard !name.isEmpty else { return nil }
             return URLQueryItem(name: name, value: value)
         }
+    }
+
+    private func handleTransportError(
+        _ error: Error,
+        duration: TimeInterval,
+        prefix: String,
+        completion: (NetworkError) -> Void
+    ) {
+        if let urlError = error as? URLError {
+            logger.error("\(prefix, privacy: .public) (URLError): \(urlError.localizedDescription, privacy: .public), duration: \(duration, format: .fixed(precision: 3))s")
+            if urlError.code == .notConnectedToInternet || urlError.code == .networkConnectionLost {
+                completion(.offline)
+            } else {
+                completion(.transport(urlError))
+            }
+            return
+        }
+
+        logger.error("\(prefix, privacy: .public): \(error.localizedDescription, privacy: .public), duration: \(duration, format: .fixed(precision: 3))s")
+        completion(.transport(error))
     }
     
     private func logResponse(data: Data?, response: HTTPURLResponse, duration: TimeInterval) {

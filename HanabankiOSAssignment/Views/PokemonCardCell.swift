@@ -15,6 +15,7 @@ final class PokemonCardCell: UICollectionViewCell {
     private let cardImageView = UIImageView()
     private let gradientView = UIView()
     private let titleLabel = UILabel()
+    private let loadingIndicator = UIActivityIndicatorView(style: .medium)
 
     private var imageTask: Cancellable?
 
@@ -33,6 +34,7 @@ final class PokemonCardCell: UICollectionViewCell {
         imageTask = nil
         cardImageView.image = nil
         titleLabel.text = nil
+        loadingIndicator.stopAnimating()
     }
 
     override var isHighlighted: Bool {
@@ -44,21 +46,31 @@ final class PokemonCardCell: UICollectionViewCell {
         }
     }
 
-    func configure(with card: PokemonCard) {
-        titleLabel.text = card.name
-        let urlString = card.imageURLLow
+    func configure(with item: PokemonCardItemViewData, imageLoader: ImageLoading) {
+        titleLabel.text = item.name
 
-        guard let url = URL(string: urlString) else {
+        guard let url = item.imageURL else {
             cardImageView.image = UIImage(systemName: "photo")
             cardImageView.contentMode = .scaleAspectFit
             return
         }
 
-        imageTask = ImageLoader.shared.loadImage(from: url) { [weak self] image in
+        loadingIndicator.startAnimating()
+        imageTask = imageLoader.loadImage(from: url) { [weak self] image in
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                self.loadingIndicator.stopAnimating()
+                
+                let isNewImage = self.cardImageView.image == nil
                 self.cardImageView.contentMode = .scaleAspectFill
                 self.cardImageView.image = image
+                
+                if isNewImage {
+                    self.cardImageView.alpha = 0
+                    UIView.animate(withDuration: 0.25) {
+                        self.cardImageView.alpha = 1
+                    }
+                }
             }
         }
     }
@@ -99,6 +111,10 @@ final class PokemonCardCell: UICollectionViewCell {
         containerView.addSubview(cardImageView)
         containerView.addSubview(gradientView)
         containerView.addSubview(titleLabel)
+        
+        loadingIndicator.hidesWhenStopped = true
+        loadingIndicator.color = .systemGray
+        containerView.addSubview(loadingIndicator)
 
         containerView.snp.makeConstraints { make in
             make.edges.equalToSuperview()
@@ -116,6 +132,10 @@ final class PokemonCardCell: UICollectionViewCell {
         titleLabel.snp.makeConstraints { make in
             make.leading.trailing.equalToSuperview().inset(12)
             make.bottom.equalToSuperview().inset(10)
+        }
+
+        loadingIndicator.snp.makeConstraints { make in
+            make.center.equalToSuperview()
         }
 
         gradientView.layoutIfNeeded()

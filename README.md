@@ -1,84 +1,76 @@
 # Hanabank iOS Assignment (UIKit)
 
-A simple iOS application built using Swift 5 and UIKit that displays a list of Pokémon cards with search, sorting, pagination, and detailed view support.
+A production-ready iOS application built using Swift 5 and UIKit. The project meticulously observes **Clean Architecture**, **MVVM**, and **SOLID Principles** to display a grid of Pokémon cards with advanced filtering, modern sorting, seamless pagination, and detailed view support.
 
-This project uses a free public API:
-https://api.tcgdex.net/v2/en/cards
+API provided by TCGdex: [https://api.tcgdex.net/v2/en/cards](https://api.tcgdex.net/v2/en/cards)
 
 ---
 
-## Features
+## 🌟 Highlights
+
+- **Strict SOLID Principles**: High-level ViewControllers depend wholly on abstractions (Protocol-based ViewModels and Services) instead of concrete types, ensuring massive VCs are nonexistent and everything is unit-testable.
+- **Protocol-Oriented**: Dependency injection is heavily utilized across the network layer and presentation layer (`PokemonListViewModelType`, `PokemonDetailViewModelType`).
+- **Fully Programmatic UI**: Zero Storyboards. Layouts are strictly implemented programmatically using **SnapKit** to prevent merge conflicts and preserve design scalable maintainability.
+- **Premium UX Enhancements**:
+  - Image Loading States: Beautiful cross-dissolve fade animations with loader indicators for images rendering asynchronously.
+  - Interactive Keyboard Dismissal: The UI easily drops keyboards out of the way when the user initiates a scroll. 
+
+---
+
+## 🔥 Features
 
 ### Core Features
-- Pokémon card list (grid layout)
-- Pokémon detail screen with full information
-- Infinite scroll (pagination, loads 8 items per page)
-- Search Pokémon by name
-- Sorting data by Ascending / Descending sort
+- Pokémon card list (grid layout handling orientation adaptability)
+- Pokémon detailed telemetry screen
+- Seamless Infinite Scroll / Pagination (Loads 8 items per page asynchronously)
 
-### 🔍 Search & Filter
-- Real-time search with debounce
-- Supports partial query matching
-- Query-based filtering handled via API parameters
+### 🔍 Search, Filter, & Sort
+- **Quick Name Search**: A minimalist search bar providing real-time queries utilizing `Combine` (with debouncing capabilities) for rapid access.
+- **Advanced Target Filtering**: Dedicated Modal Form (Bottom Sheet) providing precision API-driven filtering parameters:
+  - `Pokemon Name`  
+  - `Types`
+  - `Evolves From`
+- **Modern iOS UIMenu Sorting**: Sleek, native Apple standard dropdown `UIMenu` dynamically managing `ASC` and `DESC` sorting, with the capability to easily revert to "Default Off".
+
+---
 
 ## 🧱 Architecture
-- MVVM (Model - View - ViewModel)
-- Protocol-oriented networking layer
-- Clean separation between UI and business logic
+- **MVVM (Model - View - ViewModel)**
+- Dependency Injection (DI)
+- Interface Segregation and Liskov Substitution
+- Protocol-driven network components and controllers to restrict unwanted tightly-coupled logic flows.
 
 ---
 
 ## 🛠 Tech Stack
-- Swift 5
-- UIKit (Programmatic UI)
-- SnapKit (Auto Layout)
-- URLSession (Networking)
-- Combine (debounce handling)
-
----
-
-## 📦 Dependency Manager
-This project supports CocoaPods (if needed for future scaling).
-
-No heavy third-party dependencies were required for core features.
-
----
-
-## 🚀 Pagination Logic
-- Each request loads 8 cards
-- When user scrolls to bottom, next page is automatically fetched
-
----
-
-## 🧠 Notes
-- The API used differs from the original requirement but still fully supports:
-  - card listing
-  - search filtering
-  - detailed card information
-- UI and architecture are designed to be scalable and production-ready
+- **Swift 5**
+- **UIKit** (Programmatic UI)
+- **SnapKit** (Declarative Component Auto Layout)
+- **URLSession** (Native Networking)
+- **Combine** (Reactive flow for debounce and user input interactions)
 
 ---
 
 ## 📂 Project Structure
-- ViewControllers
-- ViewModels
-- Networking Layer
-- Models (DTO + Domain)
-- Extensions / Utilities
+- `App/`: App initialization and Delegate flows.
+- `Views/`: Purely declarative user interface components, views, and structural ViewControllers avoiding business logic.
+- `ViewModels/`: Protocol-bound controllers storing state and applying strictly focused business, formatting, and routing logic.
+- `Networking/`: Segregated and abstraction-heavy API managers handling image caches, URLSession tasks, and explicit `Cancellable` tracking.
+- `Models/`: Data transfer objects (DTO), domain structs, and structured query trackers (`PokemonFilter`).
 
 ---
 
-## Highlight
-- Fully programmatic UIKit UI (no storyboard)
-- Clean MVVM separation
-- Smooth pagination experience
-- Lightweight and fast loading UI
+## 🚀 Pagination Logic
+- Each request loads 8 specific cards securely payloaded into memory.
+- Intercepts scroll layout via `willDisplay cell`, dispatching automated fetching requests natively mimicking "infinite scroll".
+- Safeguarded edge cases prevent overlapping fetch duplicates.
+
+---
+
+## 🧠 Notes
+- Some simplified models are intentionally isolated within structures to maintain the clarity of Clean Architecture.
 
 ---
 
 ## Submission
-This project is submitted as part of an iOS technical assignment.
-
----
-
-Some features may be simplified intentionally to maintain clarity of code structure.
+This project is submitted as part of a highly rigorous iOS technical assignment.

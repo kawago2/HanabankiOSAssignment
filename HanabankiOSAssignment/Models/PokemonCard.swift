@@ -12,18 +12,3 @@ struct PokemonCard {
     let name: String
     let imageURL: String
 }
-
-extension PokemonCard {
-    var imageURLHigh: String {
-        if imageURL != "" {
-            return imageURL + "/high.webp"
-        }
-        return ""
-    }
-
-    var imageURLLow: String {
-        if imageURL != "" {
-            return imageURL + "/low.webp"
-        }
-        return ""    }
-}
